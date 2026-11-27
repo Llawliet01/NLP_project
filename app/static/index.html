@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hinglish Toxicity Moderator</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1d2330; --muted:#6b7280; --line:#e5e7eb;
+          --toxic:#c62828; --toxic-bg:#fdecea; --clean:#2e7d32; --clean-bg:#e8f5e9; --accent:#3156d3; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:14px 20px; background:var(--card); border-bottom:1px solid var(--line); }
+  header h1 { margin:0; font-size:18px; }
+  header p { margin:2px 0 0; color:var(--muted); font-size:13px; }
+  main { display:grid; grid-template-columns: 1fr 280px; gap:16px; padding:16px; max-width:1150px; margin:auto; }
+  @media (max-width: 760px) { main { grid-template-columns: 1fr; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; }
+  #log { height:62vh; overflow-y:auto; padding:12px; }
+  .msg { padding:10px 12px; border-radius:8px; margin-bottom:10px; border-left:4px solid var(--clean); background:#fafafa; }
+  .msg.toxic { border-left-color:var(--toxic); background:var(--toxic-bg); }
+  .who { font-weight:600; margin-right:6px; }
+  .meta { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; font-size:12px; color:var(--muted); align-items:center; }
+  .badge { padding:1px 8px; border-radius:99px; font-weight:600; font-size:12px; }
+  .badge.toxic { background:var(--toxic); color:#fff; } .badge.clean { background:var(--clean); color:#fff; }
+  .tag { padding:1px 7px; border-radius:6px; border:1px solid var(--line); background:#fff; }
+  .hl { margin-top:6px; font-size:13px; }
+  .hl span { padding:0 3px; border-radius:3px; margin-right:2px; }
+  .explain { font-size:12px; border:1px solid var(--line); background:#fff; border-radius:6px; cursor:pointer; padding:1px 8px; }
+  .lime { margin-top:6px; font-size:12px; color:var(--muted); }
+  form { display:flex; gap:8px; padding:10px; border-top:1px solid var(--line); }
+  input { font:inherit; padding:8px 10px; border:1px solid var(--line); border-radius:8px; }
+  #name { width:110px; } #text { flex:1; min-width:0; }
+  button.send { font:inherit; padding:8px 16px; border:0; border-radius:8px; background:var(--accent); color:#fff; cursor:pointer; }
+  aside { padding:14px; align-self:start; }
+  aside h2 { font-size:15px; margin:0 0 10px; }
+  .stat { display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid var(--line); font-size:14px; }
+  .stat b { font-variant-numeric: tabular-nums; }
+  .note { font-size:12px; color:var(--muted); margin-top:10px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Hinglish Toxicity Moderator</h1>
+  <p>Char n-gram SVM answers confident messages (fast path); uncertain ones go to MuRIL ONNX int8 (slow path).</p>
+</header>
+<main>
+  <section class="card">
+    <div id="log" aria-live="polite"></div>
+    <form id="form">
+      <input id="name" placeholder="your name" maxlength="30" value="guest">
+      <input id="text" placeholder="Type a message in Hinglish, English or Hindi..." maxlength="1000" autocomplete="off">
+      <button class="send" type="submit">Send</button>
+    </form>
+  </section>
+  <aside class="card">
+    <h2>Live stats</h2>
+    <div class="stat"><span>Mode</span><b id="s-mode">-</b></div>
+    <div class="stat"><span>Messages</span><b id="s-count">0</b></div>
+    <div class="stat"><span>Fast-path share</span><b id="s-fast">-</b></div>
+    <div class="stat"><span>p50 latency</span><b id="s-p50">-</b></div>
+    <div class="stat"><span>p95 latency</span><b id="s-p95">-</b></div>
+    <p class="note">Highlights come from the SVM's own char n-gram weights (red pushes towards toxic, green towards clean).
+      "Explain" runs LIME on the slow model and takes a few seconds.</p>
+  </aside>
+</main>
+<script>
+const log = document.getElementById("log");
+const esc = s => s.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+function highlights(list) {
+  const max = Math.max(0.001, ...list.map(h => Math.abs(h.score)));
+  return list.map(h => {
+    const a = Math.min(0.85, Math.abs(h.score) / max * 0.85);
+    const color = h.score > 0 ? `rgba(198,40,40,${a})` : `rgba(46,125,50,${a})`;
+    return `<span style="background:${color}" title="${h.score}">${esc(h.word)}</span>`;
+  }).join(" ");
+}
+
+function addMessage(m) {
+  const r = m.result, toxic = r.label === 1;
+  const div = document.createElement("div");
+  div.className = "msg" + (toxic ? " toxic" : "");
+  div.innerHTML = `<span class="who">${esc(m.user)}</span>${esc(m.text)}
+    <div class="meta">
+      <span class="badge ${toxic ? "toxic" : "clean"}">${toxic ? "TOXIC" : "CLEAN"}</span>
+      <span class="tag">p(toxic) ${r.p_toxic.toFixed(2)}</span>
+      <span class="tag">${r.path} · ${r.latency_ms.toFixed(1)} ms</span>
+      <span class="tag">CMI ${r.cmi === null ? "n/a" : r.cmi.toFixed(1) + " (" + r.cmi_bucket + ")"}</span>
+      <button class="explain">Explain</button>
+    </div>
+    <div class="hl">${highlights(r.highlights)}</div>
+    <div class="lime"></div>`;
+  div.querySelector(".explain").onclick = async (e) => {
+    const out = div.querySelector(".lime");
+    e.target.disabled = true; out.textContent = "running LIME...";
+    const res = await fetch("/explain", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({text:m.text})});
+    const j = await res.json();
+    out.innerHTML = `LIME (${esc(j.model)}, ${j.latency_ms} ms): ` +
+      j.weights.map(w => `<b style="color:${w.weight > 0 ? "var(--toxic)" : "var(--clean)"}">${esc(w.word)}</b> ${w.weight.toFixed(3)}`).join(", ");
+  };
+  log.appendChild(div);
+  log.scrollTop = log.scrollHeight;
+}
+
+let ws;
+function connect() {
+  ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/chat`);
+  ws.onmessage = e => addMessage(JSON.parse(e.data));
+  ws.onclose = () => setTimeout(connect, 1000);
+}
+connect();
+
+document.getElementById("form").onsubmit = e => {
+  e.preventDefault();
+  const t = document.getElementById("text");
+  if (!t.value.trim() || ws.readyState !== 1) return;
+  ws.send(JSON.stringify({user: document.getElementById("name").value || "guest", text: t.value}));
+  t.value = "";
+};
+
+async function refreshStats() {
+  try {
+    const s = await (await fetch("/stats")).json();
+    document.getElementById("s-mode").textContent = s.mode;
+    document.getElementById("s-count").textContent = s.count;
+    document.getElementById("s-fast").textContent = s.fast_path_share === null ? "-" : (s.fast_path_share * 100).toFixed(1) + "%";
+    document.getElementById("s-p50").textContent = s.p50_ms === null ? "-" : s.p50_ms + " ms";
+    document.getElementById("s-p95").textContent = s.p95_ms === null ? "-" : s.p95_ms + " ms";
+  } catch (e) {}
+}
+setInterval(refreshStats, 2000); refreshStats();
+</script>
+</body>
+</html>

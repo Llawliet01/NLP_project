@@ -1,0 +1,5 @@
+model,p50_ms,p95_ms,n_messages,fast_share
+MuRIL PyTorch fp32,100.928,174.367,300.0,
+MuRIL ONNX fp32,52.126,148.785,300.0,
+MuRIL ONNX int8,30.046,85.428,300.0,
+Cascade (SVM -> MuRIL int8),11.819,21.687,300.0,0.9633

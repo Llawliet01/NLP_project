@@ -1,0 +1,14 @@
+.git
+.venv
+**/__pycache__
+data/raw
+data/processed
+data/splits
+data/spelling_candidates.csv
+notebooks
+report
+tests
+models/predictions
+models/muril-best
+models/muril-onnx
+models/nb_word.joblib

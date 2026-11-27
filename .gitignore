@@ -1,0 +1,14 @@
+# Datasets must never be committed (see README for download instructions)
+data/raw/
+data/processed/
+data/splits/
+models/
+
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Contains real comments copied from the datasets (usernames masked) - kept local, like the data itself
+report/error_analysis/

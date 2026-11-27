@@ -1,0 +1,12 @@
+services:
+  moderator:
+    build: .
+    image: hinglish-moderator:latest
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "2"
+          memory: 3g

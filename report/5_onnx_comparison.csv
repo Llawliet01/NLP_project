@@ -1,0 +1,4 @@
+model,val_macro_f1,p50_ms,p95_ms,n_messages,size_mb
+MuRIL PyTorch fp32,0.8703,100.928,174.367,300,950.3
+MuRIL ONNX fp32,0.8703,52.126,148.785,300,950.4
+MuRIL ONNX int8,0.866,30.046,85.428,300,323.6

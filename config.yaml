@@ -1,0 +1,72 @@
+# All paths and hyperparameters for the project live here.
+seed: 42
+
+paths:
+  trac_train: data/raw/trac/agr_hi_train.csv
+  trac_dev: data/raw/trac/agr_hi_dev.csv
+  indo_hatespeech: data/raw/indo_hatespeech/Indo-HateSpeech_Dataset.xlsx
+  hasoc_dir: data/raw/hasoc/data/train
+  processed: data/processed/all.csv
+  splits_dir: data/splits
+  spelling_map: data/spelling_map.json
+  spelling_candidates: data/spelling_candidates.csv
+  lexicon: data/lexicon.txt
+  models_dir: models
+  report_dir: report
+  svm_model: models/svm_char.joblib
+  nb_model: models/nb_word.joblib
+  muril_dir: models/muril-best          # put the fine-tuned model from Colab here
+  onnx_dir: models/muril-onnx           # fp32 ONNX export
+  onnx_int8_dir: models/muril-onnx-int8 # dynamically quantized ONNX
+
+data:
+  use_hasoc: false        # HASOC zip is password-protected; flip once it is usable
+  labels:
+    trac: {OAG: 1, CAG: 1, NAG: 0}   # ablation: set CAG to 0
+    indo_hatespeech: {HS0: 0, HS1: 1, HSN: 1}
+    hasoc: {HOF: 1, NONE: 0}
+  split: {train: 0.70, val: 0.15, test: 0.15}
+  holdout_posts: 4            # whole Indo-HateSpeech posts kept as "unseen posts" test set
+  holdout_min_rows: 300       # only posts with at least this many rows can be held out
+
+spelling:
+  min_count: 5           # only propose tokens seen at least this often in train
+  max_edit_distance: 2
+  min_token_len: 3
+
+cmi:
+  lid_model: l3cube-pune/hing-bert-lid
+  batch_size: 64
+  splits: [val, test, test_unseen_posts]   # CMI is only reported on evaluation sets (train skipped to save CPU time)
+  buckets: {low: [0, 10], medium: [10, 30], high: [30, 101]}
+
+baselines:
+  nb:
+    ngram_range: [1, 2]
+    min_df: 2
+    alpha_grid: [0.1, 0.3, 1.0, 3.0, 10.0]
+  svm:
+    ngram_range: [2, 5]
+    min_df: 2
+    max_features: 300000
+    C_grid: [0.1, 0.3, 1.0, 3.0, 10.0]
+    calibration_cv: 5
+
+muril:
+  model_name: google/muril-base-cased
+  max_len: 128
+  lr: 2.0e-5
+  batch_size: 32
+  epochs: 4
+
+cascade:
+  t_low: [0.05, 0.45, 0.05]   # start, stop (inclusive), step
+  t_high: [0.55, 0.95, 0.05]
+  max_f1_drop: 0.01           # macro-F1 may be at most 1 point below MuRIL alone
+
+onnx:
+  latency_samples: 300        # val messages used to time each model
+  batch_size: 1
+
+api:
+  lime_samples: 300
